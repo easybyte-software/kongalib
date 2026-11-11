@@ -23,6 +23,7 @@ import io
 import threading
 import multiprocessing
 import multiprocessing.connection
+import multiprocessing.reduction
 import asyncio
 import signal
 import logging
@@ -36,6 +37,30 @@ gConnFamily = None
 gConnFamilyOverride = False
 
 _DLL_PATHS = []
+
+
+
+def _load_xml(data, tree):
+	from lxml import etree
+	root = etree.fromstring(data)
+	return root.getroottree() if tree else root
+
+
+def _register_lxml_reducers():
+	"""pickle non sa serializzare gli elementi e gli alberi di lxml: nei messaggi tra script e host (che
+	passano dal pickler di multiprocessing) viaggiano come il loro XML, e dall'altra parte tornano elementi,
+	copie degli originali. Konga dà così allo script l'XML del documento elettronico nel contesto, e lo
+	riprende modificato come risultato. Registrato solo nel pickler di multiprocessing, non in copyreg:
+	il pickle del resto del processo resta com'è. Senza lxml non c'è niente da registrare."""
+	try:
+		from lxml import etree
+	except ImportError:
+		return
+	register = multiprocessing.reduction.ForkingPickler.register
+	register(etree._Element, lambda el: (_load_xml, (etree.tostring(el, with_tail=False), False)))
+	register(etree._ElementTree, lambda tree: (_load_xml, (etree.tostring(tree), True)))
+
+_register_lxml_reducers()
 
 
 class BadConnection(Exception):
