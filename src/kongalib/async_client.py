@@ -210,7 +210,8 @@ class AsyncClient(Client):
 	def list_drivers(self, configured=True, progress=None, userdata=None, timeout=DEFAULT_EXECUTE_TIMEOUT):
 		"""Restituisce un oggetto ``asyncio.Future`` il cui risultato una volta completato sarà la lista dei driver di database presenti
 		sul server attualmente connesso, oppure lancia un'eccezione :class:`~kongalib.Error` su errore. Ogni elemento della lista restituita
-		è un ``dict`` che comprende la chiavi *name*, *version* e *description*. Se *configured* è False, tutti i driver installati sul
+		è un ``dict`` che comprende le chiavi *name* (il nome con cui indicare il driver nelle richieste), *display_name* (il nome da mostrare
+		all'utente; solo dai server Konga 2.2.0 in poi), *version* e *description*. Se *configured* è False, tutti i driver installati sul
 		server sono restituiti, altrimenti verranno restituite solo le informazioni sui driver configurati correttamente ed in esecuzione
 		sul server.
 		"""
