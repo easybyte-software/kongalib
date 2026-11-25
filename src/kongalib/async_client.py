@@ -369,12 +369,21 @@ class AsyncClient(Client):
 	def kill_client(self, id, password, progress=None, userdata=None, timeout=DEFAULT_EXECUTE_TIMEOUT):
 		return self._backend.call('kill_client', id, password, progress=progress, userdata=userdata, timeout=timeout)
 	
-	def authenticate(self, username, password, progress=None, userdata=None, timeout=DEFAULT_EXECUTE_TIMEOUT, new_password=None):
+	def authenticate(self, username, password, progress=None, userdata=None, timeout=DEFAULT_EXECUTE_TIMEOUT, new_password=None, otp=None, second_factor_ticket=None):
 		"""Effettua un accesso al database attivo sulla connessione corrente, identificando l'utente tramite i parametri *username* e *password*.
 		La funzione restituisce un oggetto ``asyncio.Future`` il cui risultato una volta completato sarà un ``dict`` con informazioni dettagliate
 		sull'utente autenticato, oppure viene lanciata l'eccezione :class:`~kongalib.Error` in caso di errore.
+		Su un database con l'autenticazione a due fattori servono anche *otp* (il codice dell'app di autenticazione) oppure
+		*second_factor_ticket* (il ticket di un accesso precedente, ad esempio per riconnettersi); le informazioni restituite
+		includono allora il nuovo ticket con la chiave ``@SecondFactorTicket``.
 		"""
-		return self._backend.call('authenticate', username, password, progress=progress, userdata=userdata, timeout=timeout, new_password=new_password)
+		kwargs = {}
+		# (only when given: a native client older than them takes neither)
+		if otp is not None:
+			kwargs['otp'] = otp
+		if second_factor_ticket is not None:
+			kwargs['second_factor_ticket'] = second_factor_ticket
+		return self._backend.call('authenticate', username, password, progress=progress, userdata=userdata, timeout=timeout, new_password=new_password, **kwargs)
 
 	def full_text_search(self, text, limit, progress=None, userdata=None, timeout=DEFAULT_EXECUTE_TIMEOUT):
 		"""Esegue una ricerca full-text sul database attivo sulla connessione corrente, limitando la ricerca di *text* a *limit* risultati.

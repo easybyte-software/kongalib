@@ -129,7 +129,7 @@ class ScriptContext:
 
 
 
-def connect(host=None, port=None, driver=None, database=None, username=None, password=None, tenant_key=None, config=None):
+def connect(host=None, port=None, driver=None, database=None, username=None, password=None, tenant_key=None, config=None, otp=None):
 	"""Restituisce un oggetto :class:`kongalib.Client` già connesso. Se eseguito dall'interno di Konga, la connessione sarà stabilita
 	con il server, il database e l'utenza correntemente aperti sul programma, e i parametri passati a questa funzione saranno ignorati.
 	Se eseguita fuori da Konga, la funzione proverà a collegarsi al primo server disponibile sulla rete locale, aprendo il primo
@@ -139,13 +139,21 @@ def connect(host=None, port=None, driver=None, database=None, username=None, pas
 	parametri come variabili all'interno di un file di configurazione, nella sezione ``[kongautil.connect]``; tale file deve avere
 	il nome passato a questa funzione con il parametro ``config``, altrimenti verranno ricercati nell'ordine anche il file con lo
 	stesso nome dello script lanciato da terminale, ma con estensione ``.cfg``, il file ``kongalib.cfg`` sempre nella stessa directory
-	da cui si esegue lo script e infine il file ``~/.kongalib`` (sotto Unix) o ``%userprofile%\\kongalib.cfg`` (sotto Windows)."""
+	da cui si esegue lo script e infine il file ``~/.kongalib`` (sotto Unix) o ``%userprofile%\\kongalib.cfg`` (sotto Windows).
+	Se il database richiede l'autenticazione a due fattori, *otp* (o l'argomento ``--otp`` da linea di comando) è il codice corrente
+	dell'app di autenticazione dell'utente; dall'interno di Konga non serve."""
 	if _proxy.is_valid():
 		info = _proxy.util.get_connection_info()
 		if info is not None:
 			host, port, driver, database, username, password, tenant_key = info
+			options = { 'tenant_key': tenant_key }
+			# come figlia della connessione di Konga: ne eredita l'autenticazione a due fattori (un Konga più vecchio non la dà)
+			try:
+				options['parent_client_id'] = _proxy.util.get_client_id() or 0
+			except Exception:
+				pass
 			client = kongalib.Client()
-			client.connect(host=host, port=port, options={ 'tenant_key': tenant_key })
+			client.connect(host=host, port=port, options=options)
 			client.open_database(driver, database)
 			client.authenticate(username, password)
 			return client
@@ -211,6 +219,7 @@ def connect(host=None, port=None, driver=None, database=None, username=None, pas
 			parser.add_argument('-u', '--username', default=username)
 			parser.add_argument('-p', '--password', default=password)
 			parser.add_argument('-k', '--tenant-key', default=tenant_key)
+			parser.add_argument('--otp', default=otp)
 			try:
 				args = parser.parse_args()
 				host = args.host
@@ -220,6 +229,7 @@ def connect(host=None, port=None, driver=None, database=None, username=None, pas
 				username = args.username
 				password = args.password
 				tenant_key = args.tenant_key
+				otp = args.otp
 			except:
 				pass
 		if host is None:
@@ -249,7 +259,10 @@ def connect(host=None, port=None, driver=None, database=None, username=None, pas
 					database = db_list[driver][0]['name']
 			if (driver is not None) and (database is not None):
 				client.open_database(driver, database)
-				client.authenticate(username or 'admin', password or '')
+				if otp:
+					client.authenticate(username or 'admin', password or '', otp=otp)
+				else:
+					client.authenticate(username or 'admin', password or '')
 				_last_client = client
 				return client
 	raise kongalib.Error(kongalib.DATABASE_NOT_CONNECTED, "No database connected")
@@ -340,7 +353,8 @@ def _run_script(script, log, client):
 	if client is not None:
 		info = client.get_connection_info()
 		lines = [
-			'.connect "%s" -p %d' % (info['host'], info['port']),
+			# (a child of this script's connection: on a 2FA database the Konga started inherits its second factor)
+			'.connect "%s" -p %d --parent %d' % (info['host'], info['port'], client.get_id()),
 			'.user "%s" -p "%s"' % (info['user']['name'], info['user']['password']),
 			'.open_database "%s" -d "%s"' % (info['database']['name'], info['database']['driver']),
 		]

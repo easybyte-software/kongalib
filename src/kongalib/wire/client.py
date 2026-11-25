@@ -89,14 +89,14 @@ _SIGNATURES = {
 	'authenticate': [ ('username', REQUIRED), ('password', REQUIRED) ],
 	'full_text_search': [ ('text', REQUIRED), ('limit', 0) ],
 }
-# i metodi di comodo hanno in fondo le callback e il timeout; authenticate anche new_password
+# i metodi di comodo hanno in fondo le callback e il timeout; authenticate anche new_password, otp e second_factor_ticket
 for _name, _params in _SIGNATURES.items():
 	if _name not in ('list_servers', 'connect', 'execute'):
 		_params.extend([ ('success', None), ('error', None), ('progress', None), ('userdata', None), ('timeout', SYNC_TIMEOUT) ])
-_SIGNATURES['authenticate'].append(('new_password', None))
+_SIGNATURES['authenticate'].extend([ ('new_password', None), ('otp', None), ('second_factor_ticket', None) ])
 
 # parametri che non vanno alla sessione come argomenti dell'operazione
-_NOT_OPERATION = set(_CALLBACKS) | { 'timeout', 'idle', 'new_password' }
+_NOT_OPERATION = set(_CALLBACKS) | { 'timeout', 'idle', 'new_password', 'otp', 'second_factor_ticket' }
 # metodi il cui timeout è uno degli argomenti dell'operazione
 _TIMEOUT_IN_ARGS = { 'list_servers', 'connect', 'execute' }
 
@@ -363,7 +363,8 @@ class WireClient(object):
 		if name not in _TIMEOUT_IN_ARGS:
 			extra['timeout'] = values['timeout']
 		if name == 'authenticate':
-			extra['new_password'] = values['new_password']
+			for param in ('new_password', 'otp', 'second_factor_ticket'):
+				extra[param] = values[param]
 		if values['success'] is None:
 			return self._sync(name, operation, extra)
 		return self._callback(name, operation, extra, values)

@@ -465,15 +465,24 @@ class Client:
 	def kill_client(self, id, password, success=None, error=None, progress=None, userdata=None, timeout=DEFAULT_EXECUTE_TIMEOUT):
 		return self._impl.kill_client(id, password, success, error, progress, userdata, timeout)
 	
-	def authenticate(self, username, password, success=None, error=None, progress=None, userdata=None, timeout=DEFAULT_EXECUTE_TIMEOUT, new_password=None):
+	def authenticate(self, username, password, success=None, error=None, progress=None, userdata=None, timeout=DEFAULT_EXECUTE_TIMEOUT, new_password=None, otp=None, second_factor_ticket=None):
 		"""Effettua un accesso al database attivo sulla connessione corrente, identificando l'utente tramite i parametri *username* e *password*.
 		Se *success* è ``None``, la chiamata è bloccante e restituisce un ``dict`` con informazioni dettagliate sull'utente autenticato, oppure
 		viene lanciata l'eccezione :class:`~kongalib.Error` in caso di errore.
 		Se *success* è una funzione nella forma ``success(info, userdata)``, la chiamata restituisce immediatamente un oggetto :class:`~kongalib.Deferred`
 		e l'operazione viene eseguita in modo asincrono; la callback *success* verrà invocata a tempo debito con le informazioni sull'utente ed
 		il parametro *userdata*.
+		Su un database con l'autenticazione a due fattori servono anche *otp* (il codice dell'app di autenticazione) oppure
+		*second_factor_ticket* (il ticket di un accesso precedente, ad esempio per riconnettersi); le informazioni restituite
+		includono allora il nuovo ticket con la chiave ``@SecondFactorTicket``.
 		"""
-		return self._impl.authenticate(username, password, success, error, progress, userdata, timeout, new_password)
+		kwargs = {}
+		# (only when given: a transport older than them takes neither)
+		if otp is not None:
+			kwargs['otp'] = otp
+		if second_factor_ticket is not None:
+			kwargs['second_factor_ticket'] = second_factor_ticket
+		return self._impl.authenticate(username, password, success, error, progress, userdata, timeout, new_password, **kwargs)
 	
 	def full_text_search(self, text, limit, success=None, error=None, progress=None, userdata=None, timeout=DEFAULT_EXECUTE_TIMEOUT):
 		"""Esegue una ricerca full-text sul database attivo sulla connessione corrente, limitando la ricerca di *text* a *limit* risultati.
