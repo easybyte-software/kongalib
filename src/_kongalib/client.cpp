@@ -1625,40 +1625,48 @@ static PyObject *
 MGA_Client_authenticate(MGA::ClientObject *self, PyObject *args, PyObject *kwds)
 {
 	MGA_Status result;
-	static char *kwlist[] = { "username", "password", "success", "error", "progress", "userdata", "timeout", "new_password", NULL };
+	static char *kwlist[] = { "username", "password", "success", "error", "progress", "userdata", "timeout", "new_password", "otp", "second_factor_ticket", NULL };
 	string userName, password, newPassword;
-	PyObject *success = NULL, *error = NULL, *progress = NULL, *userdata = Py_None, *newPasswordObj = NULL;
+	PyObject *success = NULL, *error = NULL, *progress = NULL, *userdata = Py_None, *newPasswordObj = NULL, *otpObj = NULL, *ticketObj = NULL;
 	uint32 timeout = MGA_DEFAULT_EXECUTE_TIMEOUT;
-	CLU_Table userInfo;
+	CLU_Table userInfo, extra;
 	PyObject *output;
 	
-	if (!PyArg_ParseTupleAndKeywords(args, kwds, "O&O&|OOOOiO:authenticate", kwlist, MGA::ConvertString, &userName, MGA::ConvertString, &password, &success, &error, &progress, &userdata, &timeout, &newPasswordObj))
+	if (!PyArg_ParseTupleAndKeywords(args, kwds, "O&O&|OOOOiOOO:authenticate", kwlist, MGA::ConvertString, &userName, MGA::ConvertString, &password, &success, &error, &progress, &userdata, &timeout, &newPasswordObj, &otpObj, &ticketObj))
 		return NULL;
 
 	if (newPasswordObj == Py_None)
 		newPasswordObj = NULL;
 	if ((newPasswordObj) && (!MGA::ConvertString(newPasswordObj, &newPassword)))
 		return NULL;
+	/* on a database with two-factor authentication: the code, or the ticket of an earlier sign-in with one */
+	if ((otpObj) && (otpObj != Py_None)) {
+		string otp;
+		if (!MGA::ConvertString(otpObj, &otp))
+			return NULL;
+		extra.Set(MGA_IN_OTP, otp);
+	}
+	if ((ticketObj) && (ticketObj != Py_None)) {
+		string ticket;
+		if (!MGA::ConvertString(ticketObj, &ticket))
+			return NULL;
+		extra.Set(MGA_IN_SECOND_FACTOR_TICKET, ticket);
+	}
+	const string *newPasswordPtr = newPasswordObj ? &newPassword : NULL;
 	
 	if ((success) && (success != Py_None)) {
 		MGA::DeferredObject *request = MGA::DeferredObject::Allocate(PyType_GetModule(Py_TYPE(self)), (MGA::ClientObject *)self, userdata, success, error, progress);
 		
 		Py_INCREF(request);
 		Py_BEGIN_ALLOW_THREADS
-		if (newPasswordObj)
-			self->fClient->Authenticate(userName, password, newPassword, (MGA_SuccessWithTableCB)_SuccessWithTableCB, (MGA_ErrorCB)_ErrorCB, (MGA_ProgressCB)_ProgressCB, request, timeout);
-		else
-			self->fClient->Authenticate(userName, password, (MGA_SuccessWithTableCB)_SuccessWithTableCB, (MGA_ErrorCB)_ErrorCB, (MGA_ProgressCB)_ProgressCB, request, timeout);
+		self->fClient->Authenticate(userName, password, newPasswordPtr, extra, (MGA_SuccessWithTableCB)_SuccessWithTableCB, (MGA_ErrorCB)_ErrorCB, (MGA_ProgressCB)_ProgressCB, request, timeout);
 		Py_END_ALLOW_THREADS
 		
 		return (PyObject *)request;
 	}
 	else {
 		Py_BEGIN_ALLOW_THREADS
-		if (newPasswordObj)
-			result = self->fClient->Authenticate(userName, password, newPassword, &userInfo);
-		else
-			result = self->fClient->Authenticate(userName, password, &userInfo);
+		result = self->fClient->Authenticate(userName, password, newPasswordPtr, extra, &userInfo);
 		Py_END_ALLOW_THREADS
 		if (result != MGA_OK)
 			return MGA::setException(self, result);
@@ -1775,7 +1783,7 @@ static PyMethodDef MGA_Client_methods[] = {
 	{	"list_clients",				(PyCFunction)MGA_Client_list_clients,			METH_VARARGS | METH_KEYWORDS,	"list_clients([success, error, progress, userdata]) -> list | Deferred\n\nReturns the list of client IDs currently connected to the server." },
 	{	"get_client_info",			(PyCFunction)MGA_Client_get_client_info,		METH_VARARGS | METH_KEYWORDS,	"get_client_info(id [, success, error, progress, userdata]) -> dict | Deferred\n\nReturns informations on specified client ID currently connected to the server." },
 	{	"kill_client",				(PyCFunction)MGA_Client_kill_client,			METH_VARARGS | METH_KEYWORDS,	"kill_client(id [, success, error, progress, userdata]) -> dict | Deferred\n\nKills the server connection for client with ID." },
-	{	"authenticate",				(PyCFunction)MGA_Client_authenticate,			METH_VARARGS | METH_KEYWORDS,	"authenticate(userName, password [, success, error, progress, userdata]) -> table | Deferred\n\nAttempts to authenticate an user on the currently connected database; on success, returns informations on the authenticated user." },
+	{	"authenticate",				(PyCFunction)MGA_Client_authenticate,			METH_VARARGS | METH_KEYWORDS,	"authenticate(userName, password [, success, error, progress, userdata, timeout, new_password, otp, second_factor_ticket]) -> table | Deferred\n\nAttempts to authenticate an user on the currently connected database; on success, returns informations on the authenticated user." },
 	{	"full_text_search",			(PyCFunction)MGA_Client_full_text_search,		METH_VARARGS | METH_KEYWORDS,	"full_text_search(text [, limit, success, error, progress, userdata]) -> list | Deferred\n\nPerforms a full text search on the connected database and returns a list of entries in the form (score, tableId, rowId)." },
 	{	NULL }
 };

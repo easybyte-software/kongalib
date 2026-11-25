@@ -144,8 +144,14 @@ def connect(host=None, port=None, driver=None, database=None, username=None, pas
 		info = _proxy.util.get_connection_info()
 		if info is not None:
 			host, port, driver, database, username, password, tenant_key = info
+			options = { 'tenant_key': tenant_key }
+			# come figlia della connessione di Konga: ne eredita l'autenticazione a due fattori (un Konga più vecchio non la dà)
+			try:
+				options['parent_client_id'] = _proxy.util.get_client_id() or 0
+			except Exception:
+				pass
 			client = kongalib.Client()
-			client.connect(host=host, port=port, options={ 'tenant_key': tenant_key })
+			client.connect(host=host, port=port, options=options)
 			client.open_database(driver, database)
 			client.authenticate(username, password)
 			return client

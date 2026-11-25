@@ -603,7 +603,7 @@ class Session(object):
 	async def kill_client(self, id, password, progress=None, userdata=None, timeout=10000):
 		await self._command(C.CMD_KILL_CLIENT, { C.IN_CLIENT_ID: self._client_id(id), C.IN_PASSWORD: password }, timeout, progress, userdata)
 
-	async def authenticate(self, username, password, progress=None, userdata=None, timeout=10000, new_password=None):
+	async def authenticate(self, username, password, progress=None, userdata=None, timeout=10000, new_password=None, otp=None, second_factor_ticket=None):
 		input = { C.IN_USERNAME: username }
 		# come MGA_Client::_FillCredentials: in chiaro per gli utenti di dominio e i token JWT
 		if ('\\' in username) or _is_jwt(password):
@@ -612,6 +612,11 @@ class Session(object):
 			input[C.IN_PASSWORD] = hash_password(password)
 		if new_password is not None:
 			input[C.IN_NEW_PASSWORD] = hash_password(new_password)
+		# su un database con l'autenticazione a due fattori: il codice, o il ticket di un accesso precedente
+		if otp is not None:
+			input[C.IN_OTP] = otp
+		if second_factor_ticket is not None:
+			input[C.IN_SECOND_FACTOR_TICKET] = second_factor_ticket
 		output = await self._command(C.CMD_AUTHENTICATE, input, timeout, progress, userdata)
 		# the password from now on, as MGA_Client::Authenticate() keeps it (the print compositor logs in with it)
 		self.user = { 'name': username, 'password': password if new_password is None else new_password }
