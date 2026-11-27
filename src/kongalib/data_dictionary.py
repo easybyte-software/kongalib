@@ -42,8 +42,7 @@ TYPE_JSON					= 20			#: Tipo di campo SQL JSON; i valori ottenuti dalla :meth:`~
 TABLE_HAS_IMAGES			= 0x1			#: Flag informativo di tabella del data dictionary. Se specificato, i record della tabella possono avere immagini collegate.
 TABLE_IS_INDEXED			= 0x2			#: Flag informativo di tabelle del data dictionary. Se specificato, la tabella è indicizzata per la ricerca full-text.
 TABLE_HAS_EVENTS			= 0x4			#: Flag informativo di tabella del data dictionary. Se specificato, i record della tabella possono avere eventi collegati.
-TABLE_IS_SYSTEM				= 0x8			#: Flag informativo di tabella del data dictionary. Se specificato, la tabella non contiene dati gestionali (utenti, permessi, log, configurazione).
-TABLE_IS_SERVER_ONLY		= 0x10			#: Flag informativo di tabella del data dictionary. Se specificato, la tabella è accessibile solo al server e nessun comando dati la raggiunge; sempre insieme a :data:`TABLE_IS_SYSTEM`.
+TABLE_ALLOW_AI				= 0x8			#: Flag informativo di tabella del data dictionary. Se specificato, la tabella contiene dati gestionali che gli strumenti AI possono offrire (sempre nei limiti dei permessi dell'utente).
 
 FIELD_UNSIGNED				= 0x1			#: Flag informativo di campo del data dictionary. Se specificato, il tipo dato è senza segno.
 FIELD_UNIQUE				= 0x2			#: Flag informativo di campo del data dictionary. Se specificato, il campo SQL è UNIQUE.
