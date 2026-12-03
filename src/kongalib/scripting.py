@@ -396,26 +396,38 @@ class Interpreter:
 		self.foreground = foreground
 		self.env = env
 		self.logger_listener = logging.handlers.QueueListener(self.queue, *logging.getLogger().handlers, respect_handler_level=True)
+		self.logger_listener_running = False
 
 	def __del__(self):
 		with self.lock:
-			if self.proc is not None:
-				if self.proc.is_alive():
-					try:
-						self.proxy.exit()
-					except:
-						pass
+			if (self.proc is not None) and self.proc.is_alive():
 				try:
-					self.logger_listener.stop()
+					self.proxy.exit()
 				except:
 					pass
+			self._stop_logger_listener()
+
+	def _start_logger_listener(self):
+		if not self.logger_listener_running:
+			self.logger_listener.start()
+			self.logger_listener_running = True
+
+	def _stop_logger_listener(self):
+		# Tracked here: QueueListener.stop() fails on a listener that isn't running before
+		# Python 3.12.3 (gh-114706)
+		if self.logger_listener_running:
+			self.logger_listener_running = False
+			try:
+				self.logger_listener.stop()
+			except:
+				pass
 
 	def ensure_proc(self):
 		with self.lock:
 			if self.proc is None:
 				self.conn, self.client_conn = multiprocessing.Pipe()
 				self.proxy = _ControllerProxy(self.conn).controller
-				self.logger_listener.start()
+				self._start_logger_listener()
 				self.proc = multiprocessing.Process(target=_trampoline, args=(self.client_conn, self.sem, self.foreground, self.env, _DLL_PATHS, self.queue, logging.getLogger().level), daemon=True)
 				self.proc.start()
 				exitcode = self.proc.exitcode
@@ -468,6 +480,13 @@ class Interpreter:
 							debug_log('Interpreter.stop() failed with error: %s' % str(e))
 				finally:
 					self.lock.acquire()
+					# Its process is gone: so is the thread forwarding its log records, unless
+					# a new process was started meanwhile. __del__ used to be the only one
+					# stopping it, and only while there was a process, which stop() had
+					# already dropped: every stopped interpreter left the thread blocked on
+					# the queue for good (180 of them in the 6 hours before konga#8336).
+					if self.proc is None:
+						self._stop_logger_listener()
 
 	def is_running(self):
 		conn = self.conn
