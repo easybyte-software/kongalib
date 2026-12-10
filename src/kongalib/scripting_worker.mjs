@@ -11,7 +11,8 @@
 //
 // A worker can die without an error event (it closes itself, the browser kills it): it holds an
 // exclusive Web Lock (configuration's "lock") for its whole life, which the host then requests and
-// gets only once the worker is gone, even while it is busy in C code.
+// gets only once the worker is gone, even while it is busy in C code. Without Web Locks (not a secure context:
+// a site over http from another host than localhost) there is no lock, and such a death goes unnoticed.
 //
 // Control requests run one after the other with callPromising, so the script can suspend its stack
 // (pyodide.ffi.run_sync) while it waits for the host; replies and interrupts are delivered at once,
@@ -65,7 +66,7 @@ function installSiteCache() {
 }
 
 async function init(config) {
-	if (config.lock) {
+	if (config.lock && self.navigator.locks) {
 		await new Promise((locked) => {
 			navigator.locks.request(config.lock, () => {
 				locked();

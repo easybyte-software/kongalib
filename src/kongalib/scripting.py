@@ -959,7 +959,7 @@ def _worker_yield():
 
 def _worker_wheels(urls):
 	# Le wheel di un'esecuzione, spacchettate una volta per worker: dalla Cache Storage dell'applicazione
-	# (WHEEL_CACHE), altrimenti scaricate
+	# (WHEEL_CACHE), altrimenti scaricate (sempre senza Cache Storage, che non c'è fuori da un contesto sicuro)
 	import importlib
 	import js
 	import pyodide_js
@@ -969,9 +969,9 @@ def _worker_wheels(urls):
 	if not urls:
 		return
 	site_packages = site.getsitepackages()[0]
-	cache = run_sync(js.caches.open(WHEEL_CACHE))
+	cache = run_sync(js.caches.open(WHEEL_CACHE)) if getattr(js, 'caches', None) is not None else None
 	for url in urls:
-		response = run_sync(cache.match(url))
+		response = run_sync(cache.match(url)) if cache is not None else None
 		if not response:
 			response = run_sync(js.fetch(url))
 			if not response.ok:
@@ -1083,6 +1083,14 @@ class _ProcessBackend:
 
 
 
+def _has_web_locks():
+	"""Se il browser ha i Web Lock (navigator.locks): solo in un contesto sicuro, non in un sito servito in http da un
+	host diverso da localhost."""
+	import js
+	return getattr(js.navigator, 'locks', None) is not None
+
+
+
 class _WorkerBackend:
 	"""Backend dell'interprete nel browser: un Web Worker con la propria Pyodide
 	(``scripting_worker.mjs``, da un URL ``blob:``), caricato secondo :data:`WORKER_CONFIG`; i
@@ -1127,7 +1135,8 @@ class _WorkerBackend:
 		self.worker.onerror = on_error
 		self.alive = True
 		_WorkerBackend.live += 1
-		self.lock = 'kongalib-worker-%s' % uuid.uuid4()
+		# (i Web Lock solo in un contesto sicuro: senza, nessun lock)
+		self.lock = ('kongalib-worker-%s' % uuid.uuid4()) if _has_web_locks() else None
 		self._post('init', 0, json.dumps(dict(WORKER_CONFIG, lock=self.lock)).encode('utf-8'))
 
 	def _post(self, kind, id, payload=b''):
